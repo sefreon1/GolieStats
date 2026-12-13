@@ -472,11 +472,11 @@
         <div class="teams">
             <input type="text" id="keeper" placeholder="Målvakt (namn)" aria-label="Målvaktens namn">
             <select id="level" aria-label="Matchens nivå">
-                <option value="">Nivå</option>
+                <option value=""></option>
             </select>
         </div>
         <select id="hard" aria-label="Svårighet">
-            <option value="">Svårighet</option>
+            <option value=""></option>
             <option value="inte">Inte svår</option>
             <option value="svar">Svår</option>
         </select>
@@ -923,7 +923,7 @@ function fillLevels() {
     sel.textContent = "";
     const first = document.createElement("option");
     first.value = "";
-    first.textContent = "Nivå";
+    first.textContent = "";
     sel.appendChild(first);
     LEVELS.forEach(l => {
         const o = document.createElement("option");
