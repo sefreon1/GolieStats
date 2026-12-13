@@ -475,11 +475,11 @@
                 <option value="">Nivå</option>
             </select>
         </div>
-        <div class="trio">
-            <button type="button" class="chip" id="bHerr" data-g="herr" aria-pressed="true">Herr</button>
-            <button type="button" class="chip" id="bDam" data-g="dam" aria-pressed="false">Dam</button>
-            <button type="button" class="chip" id="bHard" aria-pressed="false">Svår match</button>
-        </div>
+        <select id="hard" aria-label="Svårighet">
+            <option value="">Svårighet</option>
+            <option value="inte">Inte svår</option>
+            <option value="svar">Svår</option>
+        </select>
         <div class="teams">
             <input type="text" id="home" placeholder="Hemmalag" aria-label="Hemmalag">
             <input type="text" id="away" placeholder="Bortalag" aria-label="Bortalag">
@@ -503,7 +503,7 @@
                 <div><dt>Räddning – ger retur</dt><dd>Målvakten räddar, men bollen studsar ut i spel igen.</dd></div>
                 <div><dt>Mål</dt><dd>Öppnar en ruta där du väljer var bollen gick in (högt eller lågt, vänster eller höger sett från målvakten, över huvud eller mellan benen) och i vilken situation. Du kan välja flera situationer för samma mål: skott utifrån, skott nära, skott från sidan, skott framifrån, bakom mål, på retur, friläge, straff och frislag. Tryck sedan Spara mål. Du kan också välja Registrera utan detaljer.</dd></div>
                 <div><dt>Räddning friläge</dt><dd>Tryck på den först, tryck sedan på håller kvar eller ger retur. Räddningen räknas både som vanlig räddning och som friläge.</dd></div>
-                <div><dt>Målvakt, nivå, svår match, lag och slutresultat</dt><dd>Skriv målvaktens namn, välj Herr eller Dam och sedan matchens nivå (C, B, A, DJ, Jas, Herr B eller Herr för herrar, Dam B eller Dam för damer) och tryck på Svår match om matchen var svår. Skriv lagen och slutresultatet överst. De visas på statistikkortet och används i bildens filnamn. Slutresultatet är valfritt.</dd></div>
+                <div><dt>Målvakt, nivå, svårighet, lag och slutresultat</dt><dd>Skriv målvaktens namn, välj matchens nivå (C, B, A, DJ, Jas, Herr B, Herr, Dam B eller Dam) och välj om matchen var svår eller inte. Skriv lagen och slutresultatet överst. De visas på statistikkortet och används i bildens filnamn. Slutresultatet är valfritt.</dd></div>
                 <div><dt>Mål i öppen bur</dt><dd>Används när målvakten är uttagen och motståndaren gör mål i tomt mål. Det räknas separat och påverkar inte målvaktens skott, mål, räddningar eller procent.</dd></div>
                 <div><dt>Assist / mål av målvakt</dt><dd>Tryck på knappen och välj Mål efter utkast, Assist eller Mål. Det sparas i statistiken och visas på kortet, men påverkar inte målvaktens skott, räddningar eller procent.</dd></div>
                 <div><dt>Ångra</dt><dd>Tar bort den senaste registreringen, även ett mål.</dd></div>
@@ -774,7 +774,7 @@ function defaults() {
         periods: [true, true, true],
         minutes: 60,
         periodLen: 20,
-        match: "", keeper: "", level: "", gender: "herr", hard: false, home: "", away: "", homeScore: "", awayScore: "",
+        match: "", keeper: "", level: "", hard: "", home: "", away: "", homeScore: "", awayScore: "",
         armed: false,
         wake: false
     };
@@ -870,12 +870,10 @@ function render() {
     $("cKeeper").hidden = !kp;
     const lv = [];
     if (st.level) lv.push("Nivå " + st.level);
-    if (st.hard) lv.push("Svår match");
+    if (st.hard === "svar" || st.hard === true) lv.push("Svår match");
+    else if (st.hard === "inte") lv.push("Inte svår");
     $("cLevel").textContent = lv.join(" · ");
     $("cLevel").hidden = !lv.length;
-    $("bHard").setAttribute("aria-pressed", st.hard ? "true" : "false");
-    $("bHerr").setAttribute("aria-pressed", st.gender === "herr" ? "true" : "false");
-    $("bDam").setAttribute("aria-pressed", st.gender === "dam" ? "true" : "false");
     const rt = resultText();
     $("cResult").textContent = rt;
     $("cResult").hidden = !rt;
@@ -918,27 +916,23 @@ function render() {
     renderDetails();
 }
 
-const LEVELS = {
-    herr: ["C", "B", "A", "DJ", "Jas", "Herr B", "Herr"],
-    dam:  ["C", "B", "A", "DJ", "Jas", "Dam B", "Dam"]
-};
+const LEVELS = ["C", "B", "A", "DJ", "Jas", "Herr B", "Herr", "Dam B", "Dam"];
 
 function fillLevels() {
-    if (!LEVELS[st.gender]) st.gender = "herr";
-    if (/^Dam/.test(st.level || "") && !st.genderSet) st.gender = "dam";
     const sel = $("level");
     sel.textContent = "";
     const first = document.createElement("option");
     first.value = "";
     first.textContent = "Nivå";
     sel.appendChild(first);
-    LEVELS[st.gender].forEach(l => {
+    LEVELS.forEach(l => {
         const o = document.createElement("option");
         o.value = l;
         o.textContent = l;
         sel.appendChild(o);
     });
-    sel.value = LEVELS[st.gender].includes(st.level) ? st.level : "";
+    sel.value = LEVELS.includes(st.level) ? st.level : "";
+    $("hard").value = st.hard === true ? "svar" : (st.hard === "svar" || st.hard === "inte" ? st.hard : "");
 }
 
 function syncInputs() {
@@ -1008,21 +1002,8 @@ $("bNew").addEventListener("click", () => {
     say("");
 });
 
-[$("bHerr"), $("bDam")].forEach(b => b.addEventListener("click", () => {
-    const g = b.dataset.g;
-    if (g === st.gender) return;
-    const from = g === "herr" ? "Dam" : "Herr", to = g === "herr" ? "Herr" : "Dam";
-    if (st.level === from + " B") st.level = to + " B";
-    else if (st.level === from) st.level = to;
-    st.gender = g;
-    st.genderSet = true;
-    buzz();
-    fillLevels();
-    persist();
-    render();
-}));
 $("level").addEventListener("change", e => { st.level = e.target.value; persist(); render(); });
-$("bHard").addEventListener("click", () => { st.hard = !st.hard; buzz(); persist(); render(); });
+$("hard").addEventListener("change", e => { st.hard = e.target.value; persist(); render(); });
 $("keeper").addEventListener("input", e => { st.keeper = e.target.value; persist(); render(); });
 $("home").addEventListener("input", e => { st.home = e.target.value; persist(); render(); });
 $("away").addEventListener("input", e => { st.away = e.target.value; persist(); render(); });
