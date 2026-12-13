@@ -284,13 +284,15 @@
         box-shadow: inset 0 0 0 2px #ffffff;
     }
 
-    .open-net {
-        grid-column: 1 / -1;
-        min-height: 64px;
+    .open-net, .gk-btn {
+        min-height: 72px;
         background: #1b1f26;
         color: #e9ecf0;
         box-shadow: inset 0 0 0 2px #8a6fd1;
     }
+    .open-net .pad-title, .gk-btn .pad-title { font-size: 16px; }
+    .gk-btn { box-shadow: inset 0 0 0 2px #3b9bd6; }
+    .as-grid { display: grid; gap: 8px; }
 
     .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
@@ -478,6 +480,7 @@
                 <div><dt>Räddning friläge</dt><dd>Tryck på den först, tryck sedan på håller kvar eller ger retur. Räddningen räknas både som vanlig räddning och som friläge.</dd></div>
                 <div><dt>Målvakt, Hemmalag, Bortalag och slutresultat</dt><dd>Skriv målvaktens namn, lagen och slutresultatet överst. De visas på statistikkortet och används i bildens filnamn. Slutresultatet är valfritt.</dd></div>
                 <div><dt>Mål i öppen bur</dt><dd>Används när målvakten är uttagen och motståndaren gör mål i tomt mål. Det räknas separat och påverkar inte målvaktens skott, mål, räddningar eller procent.</dd></div>
+                <div><dt>Assist / mål av målvakt</dt><dd>Tryck på knappen och välj Mål efter utkast, Assist eller Mål. Det sparas i statistiken och visas på kortet, men påverkar inte målvaktens skott, räddningar eller procent.</dd></div>
                 <div><dt>Ångra</dt><dd>Tar bort den senaste registreringen, även ett mål.</dd></div>
                 <div><dt>Ny match</dt><dd>Nollställer allt och börjar en ny match.</dd></div>
                 <div><dt>Solknappen (håll skärmen tänd)</dt><dd>Tryck på solknappen bredvid i-knappen så stannar skärmen tänd medan appen är öppen. Knappen blir gul när den är på. Tryck igen för att stänga av. Det kräver att appen körs från webbadressen och ger snabbare batteriförbrukning. Byter du app eller låser telefonen släpps spärren, och appen tar den automatiskt igen när du kommer tillbaka.</dd></div>
@@ -539,6 +542,7 @@
             </div>
         </div>
         <p class="fine" id="cOpen" hidden></p>
+        <p class="fine" id="cGk" hidden></p>
     </section>
 
     <!-- Registrera -->
@@ -561,7 +565,11 @@
         </button>
         <button type="button" class="pad-btn open-net" id="bOpen">
             <span class="pad-top"><span class="pad-title">Mål i öppen bur</span><span class="pad-count" id="nOpen">0</span></span>
-            <span class="pad-sub">målvakt uttagen – räknas inte i målvaktens statistik</span>
+            <span class="pad-sub">målvakt uttagen</span>
+        </button>
+        <button type="button" class="pad-btn gk-btn" id="bAssist">
+            <span class="pad-top"><span class="pad-title">Assist / mål av målvakt</span><span class="pad-count" id="nAssist">0</span></span>
+            <span class="pad-sub">tryck för att välja</span>
         </button>
     </section>
 
@@ -659,6 +667,22 @@
     </div>
 </dialog>
 
+<!-- Assist / mål av målvakt -->
+<dialog id="assistSheet" aria-labelledby="asTitle">
+    <div class="sheet">
+        <h2 id="asTitle">Assist / mål av målvakt</h2>
+        <p class="hint">Vad gjorde målvakten?</p>
+        <div class="as-grid" role="group" aria-label="Välj vad målvakten gjorde">
+            <button type="button" class="opt" data-as="utkast">Mål efter utkast</button>
+            <button type="button" class="opt" data-as="assist">Assist</button>
+            <button type="button" class="opt" data-as="mal">Mål</button>
+        </div>
+        <div class="sheet-foot">
+            <button type="button" class="sec" id="asCancel">Avbryt</button>
+        </div>
+    </div>
+</dialog>
+
 <!-- Färdig bild -->
 <dialog id="imgDlg" aria-labelledby="idTitle">
     <div class="sheet">
@@ -746,15 +770,21 @@ function persist() {
 let st = load();
 
 function counts() {
-    let keep = 0, reb = 0, goals = 0, fri = 0, openNet = 0;
+    let keep = 0, reb = 0, goals = 0, fri = 0, openNet = 0, gkUtkast = 0, gkAssist = 0, gkMal = 0;
     for (const e of st.events) {
         if (e.t === "o") { openNet++; continue; }
+        if (e.t === "a") {
+            if (e.kind === "utkast") gkUtkast++;
+            else if (e.kind === "assist") gkAssist++;
+            else if (e.kind === "mal") gkMal++;
+            continue;
+        }
         if (e.t === "k") keep++;
         else if (e.t === "r") reb++;
         else goals++;
         if (e.fri) fri++;
     }
-    return { keep, reb, goals, fri, openNet, saves: keep + reb, shots: keep + reb + goals };
+    return { keep, reb, goals, fri, openNet, gkUtkast, gkAssist, gkMal, gkTotal: gkUtkast + gkAssist + gkMal, saves: keep + reb, shots: keep + reb + goals };
 }
 
 function pct(n, d) {
@@ -818,6 +848,13 @@ function render() {
     $("cOpen").textContent = c.openNet ? `Mål i öppen bur: ${c.openNet} (ingår inte i målvaktens statistik)` : "";
     $("cOpen").hidden = !c.openNet;
     $("nOpen").textContent = c.openNet;
+    const gk = [];
+    if (c.gkMal) gk.push(`mål ${c.gkMal}`);
+    if (c.gkAssist) gk.push(`assist ${c.gkAssist}`);
+    if (c.gkUtkast) gk.push(`mål efter utkast ${c.gkUtkast}`);
+    $("cGk").textContent = gk.length ? "Målvakten: " + gk.join(" · ") + " (ingår inte i räddningsstatistiken)" : "";
+    $("cGk").hidden = !gk.length;
+    $("nAssist").textContent = c.gkTotal;
     st.minutes = played.length * (Number(st.periodLen) || 0);
     $("cPeriods").textContent = st.minutes ? `${st.minutes} minuter spelade` : "";
     $("cDate").textContent = formatDate(today());
@@ -918,6 +955,26 @@ $("home").addEventListener("input", e => { st.home = e.target.value; persist(); 
 $("away").addEventListener("input", e => { st.away = e.target.value; persist(); render(); });
 $("hs").addEventListener("input", e => { st.homeScore = e.target.value; persist(); render(); });
 $("as").addEventListener("input", e => { st.awayScore = e.target.value; persist(); render(); });
+
+const asSheet = $("assistSheet");
+function closeAs() {
+    if (typeof asSheet.close === "function") asSheet.close();
+    else asSheet.removeAttribute("open");
+}
+$("bAssist").addEventListener("click", () => {
+    if (typeof asSheet.showModal === "function") asSheet.showModal();
+    else asSheet.setAttribute("open", "");
+});
+asSheet.querySelectorAll("[data-as]").forEach(b => b.addEventListener("click", () => {
+    st.events.push({ t: "a", kind: b.dataset.as, fri: false });
+    buzz();
+    say("");
+    persist();
+    render();
+    closeAs();
+}));
+$("asCancel").addEventListener("click", closeAs);
+asSheet.addEventListener("click", e => { if (e.target === asSheet) closeAs(); });
 
 $("bOpen").addEventListener("click", () => {
     st.events.push({ t: "o", fri: false });
